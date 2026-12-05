@@ -4,10 +4,16 @@ package com.example.roombooking.service;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.springframework.stereotype.Service;
+
 import com.example.roombooking.dto.ReservationRequest;
 import com.example.roombooking.dto.ReservationResponse;
+import com.example.roombooking.exception.InvalidReservationException;
+import com.example.roombooking.exception.ReservationConflictException;
+import com.example.roombooking.exception.ReservationNotFoundException;
 import com.example.roombooking.model.Reservation;
 
+@Service
 public class ReservationService {
 
     private final Map<Long, Reservation> reservations = new HashMap<>();
@@ -26,6 +32,10 @@ public class ReservationService {
     private Long nextId = 1L;
 
     public ReservationResponse createReservation(ReservationRequest request) {
+
+        validateDateRange(request);
+        validateNoOverlap(request);
+
         Reservation reservation = new Reservation();
         reservation.setId(nextId++);
         reservation.setRoomName(request.getRoomName());
@@ -36,13 +46,12 @@ public class ReservationService {
         reservations.put(reservation.getId(), reservation);
 
         return mapToResponse(reservation);
-
     }
 
     public ReservationResponse getReservationById(Long id) {
         Reservation reservation = reservations.get(id);
         if (reservation == null) {
-            throw new IllegalArgumentException("Reservation not found");
+            throw new ReservationNotFoundException("Reservation not found with id: " + id);
         }
         return mapToResponse(reservation);
     }
@@ -55,8 +64,18 @@ public class ReservationService {
             if (existing.getRoomName().equalsIgnoreCase(request.getRoomName())
                     && request.getStartDateTime().isBefore(existing.getEndDateTime())
                     && request.getEndDateTime().isAfter(existing.getStartDateTime())) {
-                throw new IllegalArgumentException("Reservation overlaps with an existing reservation");
+                throw new ReservationConflictException(
+                        "Reservation overlaps with an existing reservation");
+
             }
         }
     }
+
+    private void validateDateRange(ReservationRequest request) {
+
+        if (!request.getStartDateTime().isBefore(request.getEndDateTime())) {
+            throw new InvalidReservationException("Start date must be before end date");
+        }
+    }
+
 }
